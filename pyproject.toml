@@ -1,0 +1,33 @@
+[project]
+name = "preprint-lint"
+version = "0.1.0"
+description = "Claim-to-code auditor for ML and robotics papers"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+    "bibtexparser>=1.4,<2",
+    "httpx>=0.29.0",
+    "mcp>=2.3.0",
+    "pydantic>=2",
+    "rich>=15.0.0",
+    "typer>=0.29.3",
+]
+
+[project.scripts]
+preprint-lint = "preprint_lint.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]

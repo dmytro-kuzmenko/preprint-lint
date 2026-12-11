@@ -1,0 +1,9 @@
+\section{Action routing}\label{sec:routing}
+We encode the wrist observation $\mathbf{o}_t$ with a residual network
+\cite{he2016deep} pretrained on ImageNet (\citealp{deng2009imagenet}).
+Following \citet{vaswani2017attention}, we attend to goal tokens.
+We use the sparse gate of \citeauthor{shazeer2017outrageously}.
+\begin{equation}\label{eq:gate}
+g_t = \operatorname{softmax}(\operatorname{TopK}(W h_t, 2)).
+\end{equation}
+The weighted expert outputs parameterize a Cartesian displacement.

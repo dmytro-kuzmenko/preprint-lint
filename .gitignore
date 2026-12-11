@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.preprint-lint-cache/
+*.egg-info/
+/out/
+/reports/
+/.uv-cache/
+.uv-cache/

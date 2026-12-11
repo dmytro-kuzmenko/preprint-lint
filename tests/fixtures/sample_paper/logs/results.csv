@@ -1,0 +1,4 @@
+method,split,success_rate,success_std,latency_ms
+Dense,libero_spatial,0.8234,0.014,18.0
+Shared,libero_spatial,0.84,0.011,15.0
+Ours,libero_spatial,0.8734,0.012,12.0
