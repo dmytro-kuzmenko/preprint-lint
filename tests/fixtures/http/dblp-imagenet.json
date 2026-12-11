@@ -1,0 +1,15 @@
+{
+  "result": {
+    "hits": {
+      "hit": [
+        {
+          "info": {
+            "title": "ImageNet: A Large-Scale Hierarchical Image Database.",
+            "venue": "CVPR",
+            "year": "2009"
+          }
+        }
+      ]
+    }
+  }
+}

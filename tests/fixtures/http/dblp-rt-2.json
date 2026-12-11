@@ -1,0 +1,22 @@
+{
+  "result": {
+    "hits": {
+      "hit": [
+        {
+          "info": {
+            "title": "RT-2: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control.",
+            "venue": "CoRR",
+            "year": "2023"
+          }
+        },
+        {
+          "info": {
+            "title": "RT-2: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control.",
+            "venue": "CoRL",
+            "year": "2023"
+          }
+        }
+      ]
+    }
+  }
+}

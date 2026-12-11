@@ -16,6 +16,9 @@ class Severity(str, Enum):
     warning = "warning"
     info = "info"
 
+    def __str__(self) -> str:
+        return self.value
+
     @property
     def rank(self) -> int:
         return ("info", "warning", "error").index(self.value)
@@ -34,6 +37,7 @@ class SourceLocation(_Model):
 
 
 class _Issue(_Model):
+    model_config = ConfigDict(validate_assignment=True)
     severity: Severity
     message: str
     location: SourceLocation | None = None
@@ -134,3 +138,37 @@ class AuditReport(_Model):
 
     def max_severity(self) -> Severity | None:
         return max((i.severity for i in self.all_issues()), key=lambda s: s.rank, default=None)
+
+
+class BibEntry(_Model):
+    key: str
+    entry_type: str
+    fields: dict[str, str]
+    location: SourceLocation
+    field_lines: dict[str, int] = Field(default_factory=dict)
+
+    @property
+    def line(self) -> int | None:
+        return self.location.line
+
+    @property
+    def title(self) -> str:
+        return self.fields.get("title", "")
+
+
+class Citation(_Model):
+    key: str
+    command: str
+    location: SourceLocation
+
+
+class PaperMetadata(_Model):
+    work_type: str | None = None
+    title: str
+    authors: list[str] = Field(default_factory=list)
+    year: int | None = None
+    venue: str | None = None
+    doi: str | None = None
+    arxiv_id: str | None = None
+    source: str
+    url: str | None = None

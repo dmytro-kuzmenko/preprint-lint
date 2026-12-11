@@ -1,0 +1,15 @@
+{
+  "result": {
+    "hits": {
+      "hit": [
+        {
+          "info": {
+            "title": "OpenVLA: An Open-Source Vision-Language-Action Model.",
+            "venue": "CoRR",
+            "year": "2024"
+          }
+        }
+      ]
+    }
+  }
+}

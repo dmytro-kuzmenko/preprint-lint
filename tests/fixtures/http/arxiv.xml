@@ -1,0 +1,5 @@
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+<entry><id>https://arxiv.org/abs/1706.03762</id><title>Attention Is All You Need</title>
+<author><name>Ashish Vaswani</name></author><published>2017-06-12T00:00:00Z</published>
+<arxiv:journal_ref>Advances in Neural Information Processing Systems</arxiv:journal_ref></entry>
+</feed>

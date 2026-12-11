@@ -1,0 +1,15 @@
+{
+  "result": {
+    "hits": {
+      "hit": [
+        {
+          "info": {
+            "title": "Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer.",
+            "venue": "ICLR",
+            "year": "2017"
+          }
+        }
+      ]
+    }
+  }
+}
