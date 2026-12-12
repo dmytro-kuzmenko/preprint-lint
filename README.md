@@ -150,6 +150,9 @@ paths when the client's working directory is uncertain. Replace
 All tools take `paper_path` and optional `main_tex`. Bibliography and report
 tools default to `offline=true`. Pass `offline=false` to enable metadata
 lookups. The bibliography tool accepts a list of `sources`, including `openalex`.
+OpenAlex limits keyless requests with a small shared daily budget; set the
+optional `OPENALEX_API_KEY` (free key) and `OPENALEX_MAILTO` environment variables
+to use your own budget. The key is sent only to OpenAlex and is never cached.
 The bibliography and report tools accept `strict_doi` (default false). The table and
 report tools accept `log_paths`, and the table tool accepts `rounding_tolerance`.
 

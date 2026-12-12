@@ -104,6 +104,23 @@ async def test_openalex_direct(tmp_path):
     assert paths == ["/works/doi:10.48550/arXiv.2501.12345", "/works/doi:10.1234/example"]
 
 
+
+async def test_openalex_api_key_not_cached(tmp_path):
+    seen = []
+
+    def respond(request):
+        seen.append(request.url.params.get("api_key"))
+        return httpx.Response(200, json={"title": "Motion"})
+
+    cache = DiskCache(tmp_path)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as session:
+        client = OpenAlexClient(session, api_key="secret", min_interval=0, cache=cache)
+        assert (await client.by_doi("10.1234/example")).title == "Motion"
+        again = OpenAlexClient(session, api_key="other", min_interval=0, cache=cache)
+        assert (await again.by_doi("10.1234/example")).title == "Motion"
+    assert seen == ["secret"]
+    assert cache.get("v3:https://api.openalex.org/works/doi:10.1234/example") is not None
+
 def test_socket_guard():
     from types import SimpleNamespace
 

@@ -1,6 +1,7 @@
 """Combine local bibliography checks with bounded asynchronous lookups."""
 
 import asyncio
+import os
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
@@ -99,13 +100,18 @@ async def verify_bibliography(
         if result.match:
             return results
         errors = ", ".join(f"{k} ({v})" for k, v in sorted(result.failed.items()))
-        if result.answered:
-            message = f"No match for {entry.key}"
-            if errors:
-                message += f". Lookup failed at {errors}"
+        if result.answered and not errors:
             results.append(CitationIssue(
-                kind="unmatched_entry", severity="warning" if errors else "error",
-                key=entry.key, location=entry.location, message=message,
+                kind="unmatched_entry", severity="error", key=entry.key,
+                location=entry.location, message=f"No match for {entry.key}",
+            ))
+        elif result.answered:
+            answered = ", ".join(sorted(result.answered))
+            results.append(CitationIssue(
+                kind="lookup_failed", severity="warning", key=entry.key,
+                location=entry.location,
+                message=(f"Unverified: no match for {entry.key} at {answered}; "
+                         f"lookup failed at {errors}"),
             ))
         else:
             errors = errors or "no applicable source selected"
@@ -143,7 +149,10 @@ async def _with_session(
             ArxivClient(session, cache=cache),
             SemanticScholarClient(session, cache=cache),
             DblpClient(session, cache=cache),
-            OpenAlexClient(session, cache=cache),
+            OpenAlexClient(
+                session, cache=cache, mailto=os.environ.get("OPENALEX_MAILTO"),
+                api_key=os.environ.get("OPENALEX_API_KEY"),
+            ),
         )
         return await verify_bibliography(
             entries, citations, offline=False, clients=clients, concurrency=concurrency,

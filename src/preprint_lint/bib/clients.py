@@ -76,7 +76,7 @@ class _Client:
         parse: Callable[[httpx.Response], list[PaperMetadata]],
     ) -> list[PaperMetadata]:
         url = httpx.URL(self.base + path, params=params or None)
-        key = "v3:" + str(url)
+        key = "v3:" + str(url.copy_remove_param("api_key"))
         cached = self.cache.get(key)
         if cached is not None:
             return cached
@@ -290,9 +290,14 @@ class OpenAlexClient(_Client):
     base = "https://api.openalex.org/works"
     interval = 0.2
 
-    def __init__(self, client: httpx.AsyncClient, *, mailto: str | None = None, **kwargs: Any):
+    def __init__(
+        self, client: httpx.AsyncClient, *, mailto: str | None = None,
+        api_key: str | None = None, **kwargs: Any,
+    ):
         super().__init__(client, **kwargs)
         self.params = {"mailto": mailto} if mailto else {}
+        if api_key:
+            self.params["api_key"] = api_key
 
     async def by_doi(self, doi: str) -> PaperMetadata | None:
         records = await self._fetch(

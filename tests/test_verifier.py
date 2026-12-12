@@ -57,9 +57,9 @@ async def test_degraded_and_direct_match(mock_clients):
 
     mock_clients.arxiv.by_id = AsyncMock(side_effect=httpx.ConnectError("offline"))
     partial = {i.kind: i for i in await check()}
-    assert partial["unmatched_entry"].severity == "warning"
-    assert "arxiv" in partial["unmatched_entry"].message
-    assert "lookup_failed" not in partial
+    assert partial["lookup_failed"].severity == "warning"
+    assert "arxiv" in partial["lookup_failed"].message
+    assert "unmatched_entry" not in partial
     kinds = {i.kind for i in await verify_bibliography(
         [entry], [cite], offline=False, clients=mock_clients, sources={"arxiv"}
     )}
@@ -153,10 +153,10 @@ async def test_entry_timeout_preserves_other_sources(mock_clients, monkeypatch):
         [entry], [Citation(key="X", command="cite", location=loc)],
         clients=mock_clients, offline=False, sources={"dblp", "semantic_scholar"},
     )
-    unmatched = next(i for i in issues if i.kind == "unmatched_entry")
-    assert unmatched.severity == "warning"
-    assert "semantic_scholar" in unmatched.message
-    assert not any(i.kind == "lookup_failed" for i in issues)
+    unverified = next(i for i in issues if i.kind == "lookup_failed")
+    assert unverified.severity == "warning"
+    assert "semantic_scholar" in unverified.message and "dblp" in unverified.message
+    assert not any(i.kind == "unmatched_entry" for i in issues)
 
 
 def _attention(key="A"):
@@ -272,4 +272,5 @@ async def test_breakers_are_consecutive_and_per_run(mock_clients):
             )
             assert calls == {"dblp.org": 6, "api.semanticscholar.org": 3}
             assert disabled == {"dblp", "semantic_scholar"}
-            assert sum(i.kind == "lookup_failed" for i in issues) == 8
+            assert sum(i.kind == "lookup_failed" for i in issues) == 9
+            assert not any(i.kind == "unmatched_entry" for i in issues)
