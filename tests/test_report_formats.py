@@ -100,7 +100,7 @@ def test_sarif(report: AuditReport, prefix: str) -> None:
 
 def test_sarif_schema(report: AuditReport) -> None:
     jsonschema = pytest.importorskip("jsonschema")
-    schema = json.loads(Path(__file__).with_name("sarif-minimal.json").read_text())
+    schema = json.loads(Path(__file__).with_name("sarif-minimal.json").read_text(encoding="utf-8"))
     jsonschema.validate(render_sarif(report), schema)
 
 

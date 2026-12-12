@@ -41,7 +41,7 @@ async def test_stdio(sample_paper_dir, tmp_path):
         assert not result.is_error, result.content
         data = result.structured_content
         assert data["format"] == "json" and data["output_path"] == str(path)
-        assert data["content"] == path.read_text()
+        assert data["content"] == path.read_text(encoding="utf-8")
         report = AuditReport.model_validate_json(data["content"])
         assert data["summary"] == report.summary.model_dump()
         assert report.summary.table_cells.checked == 6

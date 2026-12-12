@@ -72,7 +72,7 @@ def mock_clients(tmp_path, http_data):
     def respond(request):
         url = request.url
         if url.host == "export.arxiv.org":
-            atom = (http_data / "arxiv.xml").read_text()
+            atom = (http_data / "arxiv.xml").read_text(encoding="utf-8")
             aid = url.params["id_list"]
             if aid == "1706.03762":
                 return httpx.Response(200, text=atom)

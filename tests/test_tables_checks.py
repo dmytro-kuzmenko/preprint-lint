@@ -132,7 +132,7 @@ def test_nested_units(tmp_path):
     from preprint_lint.tables.logs import load_logs
 
     path = tmp_path / "timing.json"
-    path.write_text('{"benchmark":{"orion_run1":{"median_s":1.8,"min_s":1,"peak_gpu_gib":4}}}')
+    path.write_text('{"benchmark":{"orion_run1":{"median_s":1.8,"min_s":1,"peak_gpu_gib":4}}}', encoding="utf-8")
     data, = extract_tables(source(r"""\begin{tabular}{lrr}
 Model & Time, s & GiB \\
 Orion3-VL-5B & 1.8 & 6 \\
@@ -165,7 +165,7 @@ def test_explicit_small_percentage(tmp_path):
     from preprint_lint.tables.logs import load_logs
 
     log = tmp_path / "small.md"
-    log.write_text("| Model | Acc |\n|---|---|\n| A | 0.8% |")
+    log.write_text("| Model | Acc |\n|---|---|\n| A | 0.8% |", encoding="utf-8")
     assert not match_table(table(r"Accuracy (\%)", "0.8"), load_logs(log))
 
 
@@ -189,7 +189,7 @@ Orion & 90.8 & 91.4 \\
 | VLM | depth | method | accuracy [95% CI] |
 |---|---|---|---|
 | Orion | large | failure-signal arbiter | 91.4 |
-""")
+""", encoding="utf-8")
     logs = load_logs(path)
     details = []
     assert not match_table(data, logs, details=details)
@@ -206,7 +206,7 @@ def test_timing_candidates(tmp_path: Path) -> None:
     from preprint_lint.tables.logs import load_logs
 
     path = tmp_path / "timings.json"
-    path.write_text('{"combined":{"nova":{"mean_s":5.31}},"alone":{"nova_s1":{"median_s":6.2}}}')
+    path.write_text('{"combined":{"nova":{"mean_s":5.31}},"alone":{"nova_s1":{"median_s":6.2}}}', encoding="utf-8")
     data = table("Time (s)", "6.2")
     data.rows[0][0].text = "Nova"
     details = []

@@ -33,7 +33,7 @@ def test_readonly(sample_paper_dir, mock_clients, tmp_path):
             result = CliRunner().invoke(app, ["audit", str(sample_paper_dir), "--offline",
                                               "--format", fmt, "--output", str(out)])
             assert result.exit_code == 1 and not result.stdout
-            assert out.read_text() and "\x1b" not in out.read_text()
+            assert out.read_text(encoding="utf-8") and "\x1b" not in out.read_text(encoding="utf-8")
             assert hashes() == before
 
 

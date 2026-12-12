@@ -20,15 +20,15 @@ def test_paper_sources(sample_paper_dir: Path) -> None:
 
 def test_log_exports_agree(sample_paper_dir: Path) -> None:
     logs = sample_paper_dir / "logs"
-    with (logs / "results.csv").open(newline="") as stream:
+    with (logs / "results.csv").open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
     assert [row["method"] for row in rows] == ["Dense", "Shared", "Ours"]
-    runs = json.loads((logs / "metrics.json").read_text())["runs"]
+    runs = json.loads((logs / "metrics.json").read_text(encoding="utf-8"))["runs"]
     assert [run["name"] for run in runs] == [row["method"] for row in rows]
     assert rows == [
         {key: str(value) for key, value in run["summary"].items()} for run in runs
     ]
-    assert (logs / "eval_stdout.log").read_text().splitlines() == [
+    assert (logs / "eval_stdout.log").read_text(encoding="utf-8").splitlines() == [
         "[eval] " + " ".join(f"{key}={value}" for key, value in row.items())
         for row in rows
     ]
