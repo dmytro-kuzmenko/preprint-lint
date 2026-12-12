@@ -102,3 +102,16 @@ def test_strict_doi(command, sample_paper_dir):
     issues = AuditReport.model_validate_json(result.stdout).citation_issues
     missing = [i for i in issues if i.kind == "missing_doi"]
     assert len(missing) == 8 and all(i.severity == "warning" for i in missing)
+
+
+@pytest.mark.parametrize("flag", ["--version", "-V"])
+def test_version_flag(flag):
+    from importlib.metadata import version
+
+    result = runner.invoke(app, [flag])
+    assert result.exit_code == 0, result.output
+    assert result.stdout.strip() == f"preprint-lint {version('preprint-lint')}"
+
+
+def test_version_command_matches_flag():
+    assert runner.invoke(app, ["version"]).stdout == runner.invoke(app, ["--version"]).stdout.removeprefix("preprint-lint ")

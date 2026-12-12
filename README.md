@@ -11,14 +11,31 @@ reject source extensions (.tex, .bib, .bbl, .sty, .cls), including symlink
 targets, and protect scanned inputs. Online bibliography checks also maintain
 a local SQLite cache.
 
-## Install from a checkout
+## Install
 
-Requires Python 3.11 or newer. The package is not yet published. From the
-checkout, run these commands with uv.
+Requires Python 3.11 or newer.
+
+From PyPI:
+
+```sh
+pip install preprint-lint
+uv tool install preprint-lint
+uvx preprint-lint audit paper/ --offline
+pipx install preprint-lint
+```
+
+From GitHub:
+
+```sh
+uv tool install git+https://github.com/dmytro-kuzmenko/preprint-lint.git
+pip install git+https://github.com/dmytro-kuzmenko/preprint-lint.git
+```
+
+From a checkout, run these commands with uv.
 
 ```sh
 uv sync
-uv run preprint-lint version
+uv run preprint-lint --version
 uv run preprint-lint audit tests/fixtures/sample_paper --offline
 ```
 
@@ -34,6 +51,7 @@ preprint-lint tables paper/ --logs exports/results.csv --logs runs/ --tolerance 
 preprint-lint refs paper/ --main submission.tex --fail-on warning
 preprint-lint mcp
 preprint-lint version
+preprint-lint --version
 ```
 
 `audit` runs all three checks. Each individual checker returns the same

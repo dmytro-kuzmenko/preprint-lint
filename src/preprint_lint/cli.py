@@ -1,5 +1,7 @@
 """Command-line entry point."""
 
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _dist_version
 from pathlib import Path
 from typing import Literal
 
@@ -16,10 +18,34 @@ from .schemas import Severity
 app = typer.Typer(no_args_is_help=True, help="Audit ML and robotics papers.")
 
 
+def installed_version() -> str:
+    """Return the installed distribution version, falling back to the source version."""
+    try:
+        return _dist_version("preprint-lint")
+    except PackageNotFoundError:
+        return __version__
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"preprint-lint {installed_version()}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _main(
+    show_version: bool = typer.Option(
+        False, "--version", "-V", callback=_version_callback, is_eager=True,
+        help="Show the version and exit.",
+    ),
+) -> None:
+    """Audit ML and robotics papers."""
+
+
 @app.command()
 def version() -> None:
     """Print the installed version."""
-    typer.echo(__version__)
+    typer.echo(installed_version())
 
 
 @app.command()
