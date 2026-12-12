@@ -1,0 +1,54 @@
+\documentclass{article}
+\usepackage{booktabs,graphicx,amsmath,natbib,hyperref,cleveref}
+\title{Sparse Mixture-of-Experts Action Heads for Vision-Language-Action Policies}
+\author{Robotics Lab}
+\begin{document}
+\maketitle
+\begin{abstract}
+We route action tokens to two of eight experts to reduce inference latency.
+\end{abstract}
+\section{Introduction}
+Given a wrist observation $o_t$ and a language goal, a policy predicts a gripper pose.
+We adapt two vision-language policies \citep{brohan2023rt2,kim2024openvla}.
+We describe our routing model in \autoref{sec:routing}.
+
+% A discarded baseline \citep{commentOnly2025} must be ignored.
+\input{sections/method}
+\section{Evaluation}\label{sec:eval}
+We evaluate on LIBERO \citep[see][p.~3]{liu2023libero} with five seeds.
+We compare the router in \eqref{eq:gate} to a dense head in \autoref{tab:success}.
+Ours improves success rate by 5.0 points over Dense on LIBERO Spatial.
+Training settings appear in \autoref{tab:config}.
+\begin{table}
+\centering
+\caption{Spatial success (percent, mean and standard deviation) and latency (ms).}
+\label{tab:success}
+\begin{tabular}{lrr}
+\toprule
+Method & Success (\%) $\uparrow$ & Latency (ms) $\downarrow$ \\
+\midrule
+Dense & 82.3 $\pm$ 1.4 & 18.0 \\
+Shared & 84.0 $\pm$ 1.1 & 15.0 \\
+Ours & \textbf{87.3} $\pm$ 1.2 & \textbf{12.0} \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}
+\includegraphics{figures/plot.png}
+\caption{Expert utilization by task.}\label{fig:usage}
+\end{figure}
+\begin{table}
+\centering
+\caption{Training configuration.}\label{tab:config}
+\begin{tabular}{ll}
+Optimizer & AdamW \\
+Schedule & Cosine \\
+\end{tabular}
+\end{table}
+\section{Diagnostics}
+The utilization curve in \cref{fig:usage} suggests specialization.
+See \autoref{sec:eval} for the protocol.
+\includegraphics{figures/task-grid.png}
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\end{document}

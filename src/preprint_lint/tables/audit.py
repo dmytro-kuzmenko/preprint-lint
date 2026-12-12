@@ -1,4 +1,5 @@
 """Run the read-only numeric audit."""
+import os
 from pathlib import Path
 
 from ..schemas import TableMismatch
@@ -12,7 +13,8 @@ from .prose import check_prose
 
 def run_table_audit(paper_root: str | Path, main_tex: str | Path, log_paths: Paths | None = None,
                     *, rounding_tolerance: float = 1.0,
-                    aliases: Aliases | None = None) -> list[TableMismatch]:
+                    aliases: Aliases | None = None,
+                    relative_sources: bool = False) -> list[TableMismatch]:
     """Audit tables and prose using local logs, defaulting to the paper's logs directory."""
     root = Path(paper_root)
     main = Path(main_tex)
@@ -21,6 +23,9 @@ def run_table_audit(paper_root: str | Path, main_tex: str | Path, log_paths: Pat
     paper = load_paper(main, root)
     tables = extract_tables(paper)
     logs = load_logs(root / "logs" if log_paths is None else log_paths)
+    if relative_sources:
+        for record in logs:
+            record.source = Path(os.path.relpath(record.source, root)).as_posix()
     issues = []
     for table in tables:
         issues.extend(match_table(table, logs, rounding_tolerance, aliases))

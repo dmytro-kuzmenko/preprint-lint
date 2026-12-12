@@ -114,12 +114,13 @@ def test_source_selection(sample_paper_dir, mock_clients):
     assert any(i.kind == "venue_mismatch" and i.source == "dblp" for i in results)
 
 
-def test_cli_sources(monkeypatch):
+def test_cli_sources(monkeypatch, sample_paper_dir):
     from unittest.mock import Mock
 
     from typer.testing import CliRunner
 
     from preprint_lint.cli import app
+    from preprint_lint.schemas import AuditReport
 
     def report_disabled(*args, **kwargs):
         kwargs["disabled_sources"].add("dblp")
@@ -127,10 +128,12 @@ def test_cli_sources(monkeypatch):
 
     audit = Mock(side_effect=report_disabled)
     monkeypatch.setattr("preprint_lint.bib.verifier.run_bib_audit", audit)
-    result = CliRunner().invoke(app, ["bib", "main.tex", "--sources", "arxiv,dblp"])
+    result = CliRunner().invoke(
+        app, ["bib", str(sample_paper_dir), "--format", "json", "--sources", "arxiv,dblp"]
+    )
     assert result.exit_code == 0
-    assert result.stdout == "[]\n"
-    assert result.stderr == "Disabled after repeated failures: dblp\n"
+    assert AuditReport.model_validate_json(result.stdout).citation_issues == []
+    assert "Disabled after repeated failures: dblp" in result.stderr
     assert audit.call_args.kwargs["sources"] == {"arxiv", "dblp"}
 
 

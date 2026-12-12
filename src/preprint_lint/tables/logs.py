@@ -138,13 +138,16 @@ def _read(path: Path) -> Iterator[LogRecord]:
         yield from _row(source, dict(pairs))
 
 
-def load_logs(paths_or_dirs: Paths) -> list[LogRecord]:
+def log_files(paths_or_dirs: Paths) -> Iterator[Path]:
     """Read local metric files or recursively scan export directories."""
     paths = [paths_or_dirs] if isinstance(paths_or_dirs, (str, Path)) else paths_or_dirs
-    result = []
     for path in map(Path, paths):
         files = sorted(path.rglob("*")) if path.is_dir() else [path]
         for file in files:
             if file.is_file() and (file == path or file.suffix.lower() in EXTENSIONS):
-                result.extend(_read(file))
-    return result
+                yield file
+
+
+def load_logs(paths_or_dirs: Paths) -> list[LogRecord]:
+    """Collect records in input order."""
+    return [record for file in log_files(paths_or_dirs) for record in _read(file)]

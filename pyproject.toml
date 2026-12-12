@@ -16,6 +16,7 @@ dependencies = [
 
 [project.scripts]
 preprint-lint = "preprint_lint.cli:app"
+preprint-lint-mcp = "preprint_lint.mcp_server:main"
 
 [build-system]
 requires = ["hatchling"]

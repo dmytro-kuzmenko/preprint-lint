@@ -32,6 +32,24 @@ def _warning(loc: SourceLocation, name: str, message: str) -> RefIssue:
                     location=loc, message=message)
 
 
+def _graphics(name: str, directories: list[Path]) -> Iterator[Path]:
+    suffixes = ("",) if Path(name).suffix else _EXTENSIONS
+    for directory in directories:
+        for ext in suffixes:
+            yield directory / (name + ext)
+
+
+def graphic_paths(paper: PaperSource) -> Iterator[Path]:
+    """Collect literal graphics for report overwrite protection."""
+    directories = [Path(".")]
+    for _, cmd, _, arg, _ in commands(paper, {"graphicspath", "includegraphics"}):
+        if cmd == "graphicspath":
+            directories = [Path("."), *(Path(p) for p in re.findall(r"\{([^{}]*)\}", arg))]
+        else:
+            for path in _graphics(re.sub(r"\\+", "/", arg.strip()), directories):
+                yield paper.root / path
+
+
 def _asset(root: Path, loc: SourceLocation, cmd: str, name: str,
            directories: list[Path]) -> Iterator[RefIssue]:
     normalized = re.sub(r"\\+", "/", name)
@@ -43,8 +61,7 @@ def _asset(root: Path, loc: SourceLocation, cmd: str, name: str,
     if " " in name:
         yield _warning(loc, name, f"Spaces in path {name} can cause portability problems.")
     if cmd == "includegraphics":
-        suffixes = ("",) if Path(normalized).suffix else _EXTENSIONS
-        paths = [d / (normalized + ext) for d in directories for ext in suffixes]
+        paths = list(_graphics(normalized, directories))
     else:
         ext = ".tex" if cmd in INPUTS else ".bib"
         paths = [Path(normalized.removesuffix(ext) + ext)]
