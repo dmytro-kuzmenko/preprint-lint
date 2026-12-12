@@ -28,6 +28,7 @@ class Table:
     column_spec: str
     headers: list[str]
     rows: list[list[Cell]]
+    notes: str = ""
 
 
 NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
@@ -51,7 +52,7 @@ def clean(text: str) -> str:
         r"(?:\s*\[[^]]*\])?\s*\{(?:[^{}]|\{[^{}]*\})*\}(?:\s*\[[^]]*\])?", "", text)
     text = re.sub(r"\\SI(?:\[[^]]*\])?\{([^{}]*)\}\{([^{}]*)\}",
                   lambda m: m[1] + ("%" if "%" in m[2] or "percent" in m[2] else ""), text)
-    text = re.sub(r"\\(?:textbf|mathbf|bfseries|bf|underline|textit|emph|mathrm|text|num|texttt|mathit)\b(?:\[[^]]*\])?", "", text)
+    text = re.sub(r"\\(?:textbf|mathbf|bfseries|bf|underline|textit|emph|mathrm|text|num|texttt|mathit|rlap)\b(?:\[[^]]*\])?", "", text)
     for cmd, symbol in [(r"\uparrow", "↑"), (r"\downarrow", "↓"), (r"\pm", "±"),
                         (r"\%", "%"), (r"\&", "&"), (r"\_", "_"), ("−", "-")]:
         text = text.replace(cmd, symbol)
@@ -77,9 +78,11 @@ def direction(header: str) -> str:
         return "max"
     if re.search(r"↓|\blower\b", name):
         return "min"
-    if re.search(r"\b(loss|error|latency|time|ms|fid|perplexity|mse|rmse)\b", name):
+    if re.search(r"\b(loss|error|latency|time|ms|s|sec|seconds?|gib|gb|mb|vram|mem|memory|"
+                 r"fid|perplexity|mse|rmse|mae|ppl|flops|params|err)\b", name):
         return "min"
-    if re.search(r"\b(acc|accuracy|success|sr|f1|bleu|reward|return|auc|iou|map)\b", name):
+    if re.search(r"\b(acc|accuracy|success|sr|f1|bleu|reward|return|auc|iou|map|rouge|score|"
+                 r"set [ab]|hard|alone|arbiter|overall|avg|mean|precision|recall)\b", name):
         return "max"
     return "unknown"
 
@@ -129,12 +132,16 @@ def extract_tables(paper: PaperSource) -> list[Table]:
                     specs.append(body[pos+1:end])
                 pos = end + 1
             rows = _rows(file, body[pos:], match.start(2) + pos)
-            rows = [r for r in rows if not r[0].raw.startswith(r"\caption")]
+            notes = container[0][:match.start()-container.start()] + "\n" + container[0][match.end()-container.start():]
+            notes += "\n" + "\n".join(r[0].raw for r in rows if r[0] is r[-1])
+            rows = [r for r in rows if not r[0].raw.startswith(r"\caption")
+                    and not (r[0] is r[-1] and r"\multicolumn" in r[0].raw
+                             and r"\footnotesize" in r[0].raw)]
             first = next((i for i, r in enumerate(rows) if any(c.value is not None for c in r[1:])), 1)
             width = max(map(len, rows), default=0)
-            headers = [" ".join(dict.fromkeys(c.text for c in col if c and c.text))
+            headers = [" / ".join(dict.fromkeys(c.text for c in col if c and c.text))
                        for col in zip_longest(*rows[:first])]
             headers.extend([""] * (width - len(headers)))
             tables.append(Table(meta.get("caption", ""), meta.get("label"),
-                                specs[-1] if specs else "", headers, rows[first:]))
+                                specs[-1] if specs else "", headers, rows[first:], notes))
     return tables

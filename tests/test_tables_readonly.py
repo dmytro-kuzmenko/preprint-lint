@@ -18,6 +18,9 @@ def test_read_only() -> None:
 
 def test_fixture_findings() -> None:
     issues = run_table_audit(ROOT, "main.tex")
+    assert issues.summary.model_dump() == {
+        "checked": 6, "matched": 4, "mismatched": 2, "skipped": 0, "ambiguous": 0,
+    }
     assert sorted(
         (i.location.file, i.location.line, i.kind, i.row, i.paper_value, i.log_value)
         for i in issues if i.severity != "info"

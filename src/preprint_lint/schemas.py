@@ -56,10 +56,21 @@ class CitationIssue(_Issue):
     suggestion: str | None = None
 
 
+class TableMatch(_Model):
+    table_label: str | None
+    row: str
+    column: str
+    log_source: str
+    log_key: str
+    context: dict[str, str]
+    candidate_count: int
+    std: bool = False
+
+
 class TableMismatch(_Issue):
     kind: Literal[
         "value_mismatch", "rounding_drift", "bold_not_best",
-        "missing_in_logs", "prose_claim_mismatch", "unparseable_cell",
+        "ambiguous_log_match", "missing_in_logs", "prose_claim_mismatch", "unparseable_cell",
     ]
     table_label: str | None = None
     row: str | None = None
@@ -67,6 +78,8 @@ class TableMismatch(_Issue):
     paper_value: str | None = None
     log_value: str | None = None
     log_source: str | None = None
+    log_key: str | None = None
+    candidate_count: int | None = None
     tolerance: float | None = None
 
 
@@ -80,7 +93,16 @@ class RefIssue(_Issue):
     suggestion: str | None = None
 
 
+class TableSummary(_Model):
+    checked: int = 0
+    matched: int = 0
+    mismatched: int = 0
+    skipped: int = 0
+    ambiguous: int = 0
+
+
 class AuditSummary(_Model):
+    table_cells: TableSummary = Field(default_factory=TableSummary)
     errors: int = 0
     warnings: int = 0
     infos: int = 0
@@ -124,6 +146,7 @@ class AuditReport(_Model):
     paper_root: str
     main_file: str
     citation_issues: list[CitationIssue] = Field(default_factory=list)
+    table_matches: list[TableMatch] = Field(default_factory=list)
     table_mismatches: list[TableMismatch] = Field(default_factory=list)
     ref_issues: list[RefIssue] = Field(default_factory=list)
     summary: AuditSummary

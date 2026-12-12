@@ -18,8 +18,8 @@ def test_formats(tmp_path: Path, suffix: str, data: str) -> None:
     path = tmp_path / f"results.{suffix}"
     path.write_text(data, encoding="utf-8")
     assert load_logs(tmp_path) == [
-        LogRecord(str(path), "A", "acc", .8, {}),
-        LogRecord(str(path), "A", "loss", 2, {}),
+        LogRecord(path.as_posix(), "A", "acc", .8, {}),
+        LogRecord(path.as_posix(), "A", "loss", 2, {}),
     ]
 
 
@@ -34,4 +34,4 @@ def test_formats(tmp_path: Path, suffix: str, data: str) -> None:
 def test_json(tmp_path: Path, data: str, run: str | None, key: str, context: dict[str, str]) -> None:
     path = tmp_path / "export.json"
     path.write_text(data, encoding="utf-8")
-    assert load_logs([path]) == [LogRecord(str(path), run, key, .8, context)]
+    assert load_logs([path]) == [LogRecord(path.as_posix(), run, key, .8, context)]

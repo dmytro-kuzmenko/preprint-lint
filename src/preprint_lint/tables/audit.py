@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from ..schemas import TableMismatch
+from ..schemas import TableMatch, TableMismatch, TableSummary
 from ..texsource import load_paper
 from .bold import check_bold
 from .latex_tables import extract_tables
@@ -11,10 +11,19 @@ from .matcher import Aliases, match_table
 from .prose import check_prose
 
 
+class TableAuditResult(list[TableMismatch]):
+    """List-compatible findings with numeric cell coverage."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.matches: list[TableMatch] = []
+        self.summary = TableSummary()
+
+
 def run_table_audit(paper_root: str | Path, main_tex: str | Path, log_paths: Paths | None = None,
                     *, rounding_tolerance: float = 1.0,
                     aliases: Aliases | None = None,
-                    relative_sources: bool = False) -> list[TableMismatch]:
+                    relative_sources: bool = False) -> TableAuditResult:
     """Audit tables and prose using local logs, defaulting to the paper's logs directory."""
     root = Path(paper_root)
     main = Path(main_tex)
@@ -26,9 +35,9 @@ def run_table_audit(paper_root: str | Path, main_tex: str | Path, log_paths: Pat
     if relative_sources:
         for record in logs:
             record.source = Path(os.path.relpath(record.source, root)).as_posix()
-    issues = []
+    issues = TableAuditResult()
     for table in tables:
-        issues.extend(match_table(table, logs, rounding_tolerance, aliases))
+        issues.extend(match_table(table, logs, rounding_tolerance, aliases, issues.summary, issues.matches))
         issues.extend(check_bold(table, consolidate=True))
     issues.extend(check_prose(paper, tables, logs, aliases))
     return issues

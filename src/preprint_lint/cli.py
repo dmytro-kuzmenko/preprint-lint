@@ -40,6 +40,7 @@ def audit(
     main: Path | None = typer.Option(None, help="Main .tex file relative to the paper directory."),
     format: Format = "markdown",
     output: Path | None = None,
+    strict_doi: bool = typer.Option(False, "--strict-doi", help="Warn on every missing DOI."),
     offline: bool = typer.Option(False, "--offline", help="Skip metadata lookups."),
     cache_dir: Path = Path(".preprint-lint-cache"),
     fail_on: Literal["error", "warning", "never"] = "error",
@@ -55,7 +56,7 @@ def audit(
             main, paper = main or paper, paper_root
         root, target = resolve_paper(paper, main)
         report = run_full_audit(
-            root, target, logs=logs or None, offline=offline, cache_dir=cache_dir,
+            root, target, logs=logs or None, strict_doi=strict_doi, offline=offline, cache_dir=cache_dir,
             sources={s.strip() for s in sources.split(",")}, rounding_tolerance=tolerance,
             checks=CHECKS if name == "audit" else (name,), disabled_sources=disabled,
         )

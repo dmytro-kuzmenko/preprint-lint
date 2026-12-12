@@ -16,11 +16,11 @@ def _case_match(root: Path, path: Path) -> Path | None:
     for part in path.parts:
         if not current.is_dir() or not current.resolve().is_relative_to(root):
             return None
-        exact = current / part
-        if exact.exists():
-            current = exact
+        entries = list(current.iterdir())
+        if part == ".." or any(p.name == part for p in entries):
+            current /= part
         else:
-            matches = sorted(p for p in current.iterdir() if p.name.casefold() == part.casefold())
+            matches = sorted(p for p in entries if p.name.casefold() == part.casefold())
             if not matches:
                 return None
             current = matches[0]
@@ -66,13 +66,16 @@ def _asset(root: Path, loc: SourceLocation, cmd: str, name: str,
         ext = ".tex" if cmd in INPUTS else ".bib"
         paths = [Path(normalized.removesuffix(ext) + ext)]
     paths = [p for p in paths if (root / p).resolve().is_relative_to(root)]
-    if any((root / p).is_file() for p in paths):
-        return
+    mismatch = None
     for path in paths:
         actual = _case_match(root, path)
         if actual:
-            yield _warning(loc, name, f"Path case mismatch for {name}, use {actual.relative_to(root)}.")
-            return
+            if actual.relative_to(root).parts == path.parts:
+                return
+            mismatch = actual.relative_to(root).as_posix()
+    if mismatch:
+        yield _warning(loc, name, f"Path case mismatch for {name}, use {mismatch}.")
+        return
     yield RefIssue(kind="missing_asset", severity=Severity.error, name=name,
                    location=loc, message=f"Missing {cmd} target {name}.")
 

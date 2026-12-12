@@ -19,6 +19,10 @@ def audit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Audit:
     def read_source(path: Path, **kwargs: str) -> str:
         return sources[path] if path in sources else read(path, **kwargs)
 
+    iterdir = Path.iterdir
+    monkeypatch.setattr(Path, "iterdir", lambda path: iter([
+        *iterdir(path), *(p for p in sources if p.parent == path)
+    ]))
     monkeypatch.setattr(Path, "read_text", read_source)
     monkeypatch.setattr(Path, "is_file", lambda path: path in sources or exists(path))
 

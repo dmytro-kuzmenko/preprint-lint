@@ -11,7 +11,7 @@ from xml.etree.ElementTree import ParseError
 import httpx
 
 from ..schemas import BibEntry, PaperMetadata
-from .clients import ArxivClient, CrossrefClient, DblpClient, SemanticScholarClient
+from .clients import ArxivClient, CrossrefClient, DblpClient, OpenAlexClient, SemanticScholarClient
 from .parser import normalize_title
 from .venues import normalize_venue
 
@@ -22,6 +22,7 @@ class Clients:
     arxiv: ArxivClient
     s2: SemanticScholarClient
     dblp: DblpClient
+    openalex: OpenAlexClient | None = None
 
 
 def similarity(a: str, b: str) -> float:
@@ -48,21 +49,29 @@ _FAILURES = (
 
 
 ENTRY_TIMEOUT = 60.0
-SOURCES = frozenset({"crossref", "arxiv", "dblp", "semantic_scholar"})
+SOURCES = frozenset({"crossref", "arxiv", "dblp", "openalex", "semantic_scholar"})
+
+
+_ID = r"(?:\d{4}\.\d{4,5}|[a-z][a-z.-]*/\d{7})(?:v\d+)?\b"
 
 
 def arxiv_id(entry: BibEntry) -> str:
-    fields = entry.fields
-    for name in ("doi", "url", "eprint"):
-        value = fields.get(name, "").strip()
+    fields = {k.casefold(): v.strip().replace("{", "").replace("}", "")
+              for k, v in entry.fields.items()}
+    for name in ("doi", "url", "eprint", "journal", "note", "howpublished", "booktitle", "publisher"):
+        value = fields.get(name, "")
         match = re.search(
-            r"(?:10\.48550/arxiv\.|arxiv\.org/(?:abs|pdf|html)/|^arxiv:)([^?#\s]+)",
+            rf"(?:10\.48550/arxiv\.|arxiv\.org/(?:abs|pdf|html)/|arxiv\s*:\s*)({_ID})",
             value, re.I,
         )
         if match:
-            return match[1].removesuffix(".pdf")
-    if fields.get("archiveprefix", "arxiv").casefold() == "arxiv":
-        return fields.get("eprint", "").strip()
+            return match[1]
+        if name == "eprint":
+            prefix = fields.get("archiveprefix") or fields.get("eprinttype", "arxiv")
+            if prefix.casefold() == "arxiv" and re.fullmatch(_ID, value, re.I):
+                return value
+        elif re.fullmatch(_ID, value, re.I) and "/" in value:
+            return value
     return ""
 
 
@@ -106,7 +115,7 @@ class Lookup:
     match: PaperMetadata | None = None
     doi_record: PaperMetadata | None = None
     answered: set[str] = field(default_factory=set)
-    failed: set[str] = field(default_factory=set)
+    failed: dict[str, str] = field(default_factory=dict)
 
     async def query(
         self,
@@ -119,17 +128,23 @@ class Lookup:
             async with asyncio.timeout_at(self.deadline):
                 await lock.acquire()
         except TimeoutError:
-            self.failed.add(source)
+            self.failed[source] = "timeout"
             return []
         try:
             if source in state.disabled:
-                self.failed.add(source)
+                self.failed[source] = "circuit open"
                 return []
             try:
                 async with asyncio.timeout_at(min(self.deadline, asyncio.get_running_loop().time() + 30)):
                     result = await request()
-            except _FAILURES:
-                self.failed.add(source)
+            except _FAILURES as exc:
+                if isinstance(exc, httpx.HTTPStatusError):
+                    reason = f"HTTP {exc.response.status_code}"
+                elif str(exc).startswith("HTTP "):
+                    reason = str(exc)
+                else:
+                    reason = type(exc).__name__
+                self.failed[source] = reason
                 state.failures[source] = state.failures.get(source, 0) + 1
                 if state.failures[source] >= 3:
                     state.disabled.add(source)
@@ -154,7 +169,7 @@ async def lookup(
     years = {int(year)} if year.isdecimal() else set()
     if doi and "10.48550/arxiv." not in doi.lower() and "crossref" in sources:
         direct = await result.query("crossref", partial(clients.crossref.by_doi, doi))
-        if direct and _matches(entry, direct[0]):
+        if direct and _matches(entry, direct[0]) and not (identifier and "arxiv" in sources):
             result.identity = result.match = direct[0]
             return result
     if identifier and "arxiv" in sources:
@@ -170,6 +185,16 @@ async def lookup(
             if identifier else partial(clients.s2.search, title)
         )
         requests.append(result.query("semantic_scholar", request))
+    if "openalex" in sources and clients.openalex:
+        if doi or identifier:
+            direct_request = (
+                partial(clients.openalex.by_arxiv, re.sub(r"v\d+$", "", identifier))
+                if identifier and (not doi or "10.48550/arxiv." in doi.lower())
+                else partial(clients.openalex.by_doi, doi)
+            )
+            requests.append(result.query("openalex", direct_request))
+        elif title:
+            requests.append(result.query("openalex", partial(clients.openalex.search, title)))
     if title and "dblp" in sources:
         requests.append(result.query("dblp", partial(clients.dblp.search, title)))
     if title and "crossref" in sources:
@@ -178,7 +203,9 @@ async def lookup(
     candidates = [r for r in direct if _matches(entry, r)]
     for records in await asyncio.gather(*requests):
         for record in records:
-            if identifier and record.source == "semantic_scholar":
+            if (identifier and record.source == "semantic_scholar") or (
+                (identifier or doi) and record.source == "openalex"
+            ):
                 direct.append(record)
             if not _matches(entry, record):
                 continue

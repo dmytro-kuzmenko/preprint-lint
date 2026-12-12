@@ -24,7 +24,7 @@ def test_local(sample_paper_dir):
     assert any(
         i.kind == "missing_doi"
         and i.key == "deng2009imagenet"
-        and i.severity == "warning"
+        and i.severity == "info"
         for i in issues
     )
 

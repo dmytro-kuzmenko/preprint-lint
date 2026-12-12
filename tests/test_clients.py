@@ -36,7 +36,7 @@ async def test_retry_cache(tmp_path, http_data, monkeypatch):
         calls.append(request)
         assert (
             request.headers["user-agent"]
-            == "preprint-lint/0.1 (mailto:unknown@example.com)"
+            == "preprint-lint/0.1.1 (mailto:unknown@example.com)"
         )
         assert request.url.params["query.bibliographic"] == "ImageNet"
         if len(calls) == 1:

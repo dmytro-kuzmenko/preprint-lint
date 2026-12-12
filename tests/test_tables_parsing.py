@@ -33,7 +33,7 @@ def test_grouped_table() -> None:
     paper = PaperSource(Path("."), [TexFile("memory", text, strip_comments(text))])
     table, = extract_tables(paper)
     assert (table.caption, table.label, table.column_spec) == ("Demo", "tab:demo", "lrr")
-    assert table.headers == ["Model", "Test Acc (%) ↑", "Test Loss ↓"]
+    assert table.headers == ["Model", "Test / Acc (%) ↑", "Test / Loss ↓"]
     first, second = table.rows
     assert first[0].text == "R&D"
     assert first[1].value == 87.3 and first[1].location.line == 8
@@ -48,4 +48,13 @@ def test_grouped_table() -> None:
     (r"Accuracy \downarrow", "min"), ("Cost (higher is better)", "max"),
 ])
 def test_direction(header: str, expected: str) -> None:
+    assert direction(header) == expected
+
+
+@pytest.mark.parametrize("header, expected", [
+    ("Set A / Hard", "max"), ("Set B / Time, s", "min"), ("GiB", "min"),
+    ("Arbiter", "max"), ("Alone", "max"), ("Mean error", "min"),
+    ("Overall F1", "max"), ("Timestamp", "unknown"), ("params", "min"),
+])
+def test_implicit_direction(header, expected):
     assert direction(header) == expected

@@ -1,0 +1,3 @@
+tests/fixtures/** -text
+*.tex -text
+*.bib -text

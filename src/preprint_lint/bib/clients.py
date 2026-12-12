@@ -12,10 +12,11 @@ from xml.etree import ElementTree as ET
 
 import httpx
 
+from .. import __version__
 from ..schemas import PaperMetadata
 from .cache import DiskCache
 
-USER_AGENT = "preprint-lint/0.1 (mailto:unknown@example.com)"
+USER_AGENT = f"preprint-lint/{__version__} (mailto:unknown@example.com)"
 
 
 class RateLimiter:
@@ -75,7 +76,7 @@ class _Client:
         parse: Callable[[httpx.Response], list[PaperMetadata]],
     ) -> list[PaperMetadata]:
         url = httpx.URL(self.base + path, params=params or None)
-        key = "v2:" + str(url)
+        key = "v3:" + str(url)
         cached = self.cache.get(key)
         if cached is not None:
             return cached
@@ -83,13 +84,22 @@ class _Client:
         for attempt in range(self.retries + 1):
             await self.limiter.wait()
             retry = 0.0
+            status = None
             try:
                 response = await self.client.get(url, headers=self.headers)
             except httpx.TimeoutException:
                 if attempt == self.retries:
                     raise
             else:
-                if response.status_code == 404:
+                status = response.status_code
+                body = response.text.casefold()
+                challenge = "text/html" in response.headers.get("content-type", "").lower() or any(
+                    marker in body for marker in ("making sure you're not a bot", "captcha",
+                                                  "just a moment", "cf-chl", "<html")
+                )
+                if status == 202 or (challenge and status != 429 and status < 500):
+                    raise ValueError(f"HTTP {status} incomplete response or HTML challenge")
+                if status == 404:
                     return []
                 if attempt == self.retries or not (
                     response.status_code == 429 or response.is_server_error
@@ -102,7 +112,8 @@ class _Client:
             delay = max(0.5 * 2**attempt + random.uniform(0, 0.25), retry)
             if delay > remaining:
                 # Respect long Retry-After values by abandoning this request.
-                raise httpx.TimeoutException("Retry budget exceeded")
+                reason = f"HTTP {status} " if status else ""
+                raise httpx.TimeoutException(reason + "retry budget exceeded")
             remaining -= delay
             await asyncio.sleep(delay)
         raise ValueError("retries must be nonnegative")
@@ -261,3 +272,39 @@ class DblpClient(_Client):
 
     async def search(self, title: str) -> list[PaperMetadata]:
         return await self._fetch("", {"q": title, "format": "json", "h": "5"}, _dblp)
+
+
+def _openalex(item: dict[str, Any]) -> PaperMetadata:
+    source = (item.get("primary_location") or {}).get("source") or {}
+    return PaperMetadata(
+        source="openalex", title=item.get("title") or item["display_name"],
+        authors=[a["author"]["display_name"] for a in item.get("authorships") or []
+                 if (a.get("author") or {}).get("display_name")],
+        year=item.get("publication_year"), venue=source.get("display_name"),
+        doi=(item.get("doi") or "").removeprefix("https://doi.org/") or None,
+        url=item.get("id"), work_type=item.get("type"),
+    )
+
+
+class OpenAlexClient(_Client):
+    base = "https://api.openalex.org/works"
+    interval = 0.2
+
+    def __init__(self, client: httpx.AsyncClient, *, mailto: str | None = None, **kwargs: Any):
+        super().__init__(client, **kwargs)
+        self.params = {"mailto": mailto} if mailto else {}
+
+    async def by_doi(self, doi: str) -> PaperMetadata | None:
+        records = await self._fetch(
+            "/doi:" + quote(doi, safe="/"), self.params, lambda r: [_openalex(r.json())]
+        )
+        return next(iter(records), None)
+
+    async def by_arxiv(self, identifier: str) -> PaperMetadata | None:
+        return await self.by_doi("10.48550/arXiv." + identifier)
+
+    async def search(self, title: str) -> list[PaperMetadata]:
+        return await self._fetch(
+            "", {**self.params, "search": title, "per-page": "5"},
+            lambda r: [_openalex(i) for i in r.json()["results"]],
+        )

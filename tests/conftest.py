@@ -27,11 +27,25 @@ def file_hashes(directory: Path) -> dict[str, str]:
 def block_network(monkeypatch):
     import socket
 
-    def reject(*args, **kwargs):
-        pytest.fail("Real socket connection attempted during offline tests")
+    from ipaddress import ip_address
 
-    monkeypatch.setattr(socket.socket, "connect", reject)
-    monkeypatch.setattr(socket.socket, "connect_ex", reject)
+    def guard(original):
+        def connect(sock, address):
+            if sock.family == getattr(socket, "AF_UNIX", None):
+                return original(sock, address)
+            if isinstance(address, tuple):
+                host = address[0]
+                try:
+                    local = ip_address(host).is_loopback
+                except ValueError:
+                    local = host == "localhost"
+                if local:
+                    return original(sock, address)
+            pytest.fail("Real socket connection attempted during offline tests")
+        return connect
+
+    for name in ("connect", "connect_ex"):
+        monkeypatch.setattr(socket.socket, name, guard(getattr(socket.socket, name)))
 
 
 @pytest.fixture
@@ -51,6 +65,7 @@ def mock_clients(tmp_path, http_data):
         DblpClient,
         DiskCache,
         SemanticScholarClient,
+        OpenAlexClient,
     )
     from preprint_lint.bib.verifier import Clients
 
@@ -103,6 +118,10 @@ def mock_clients(tmp_path, http_data):
                 assert url.params["fields"] == "title,authors,year,venue,externalIds,publicationVenue"
                 return httpx.Response(404)
             return httpx.Response(200, content=(http_data / "s2.json").read_bytes())
+        if url.host == "api.openalex.org":
+            if url.path == "/works":
+                return httpx.Response(200, content=(http_data / "openalex.json").read_bytes())
+            return httpx.Response(404)
         assert url.host == "api.crossref.org"
         if url.path == "/works":
             return httpx.Response(
@@ -121,7 +140,7 @@ def mock_clients(tmp_path, http_data):
     yield Clients(
         *(
             cls(client, cache=cache, min_interval=0)
-            for cls in (CrossrefClient, ArxivClient, SemanticScholarClient, DblpClient)
+            for cls in (CrossrefClient, ArxivClient, SemanticScholarClient, DblpClient, OpenAlexClient)
         )
     )
     asyncio.run(client.aclose())

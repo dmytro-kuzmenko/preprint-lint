@@ -23,9 +23,8 @@ def test_online(sample_paper_dir, mock_clients):
     )
     assert year.severity == venue.severity == "warning"
     assert year.source == venue.source == "dblp"
-    missing = issues["missing_doi", "vaswani2017attention"]
-    assert missing.severity == "info" and "Crossref/DBLP/S2" in missing.message
-    assert issues["missing_doi", "deng2009imagenet"].severity == "warning"
+    assert ("missing_doi", "vaswani2017attention") not in issues
+    assert issues["missing_doi", "deng2009imagenet"].severity == "info"
     assert issues["unmatched_entry", "patel2025contact"].severity == "error"
     assert (
         issues["missing_doi", "deng2009imagenet"].suggestion
@@ -46,7 +45,7 @@ async def test_degraded_and_direct_match(mock_clients):
     entry = BibEntry(
         key="X",
         entry_type="article",
-        fields={"title": "Test", "year": "2020", "eprint": "123"},
+        fields={"title": "Test", "year": "2020", "eprint": "2301.12345"},
         location=loc,
     )
     cite = Citation(key="X", command="cite", location=loc)
@@ -98,7 +97,7 @@ async def test_arxiv_links_and_publication(mock_clients):
         assert "year_mismatch" not in issues
         mock_clients.s2.by_arxiv.assert_awaited_with("1706.03762")
         if name == "url":
-            assert issues["missing_doi"].suggestion is None
+            assert "missing_doi" not in issues
     mock_clients.dblp.search.assert_not_awaited()
 
 
@@ -215,7 +214,7 @@ async def test_arxiv_year_and_identifier_preference(mock_clients):
     async def suggestion():
         issues = await verify_bibliography(
             [entry], [cite], offline=False, clients=mock_clients,
-            sources={"arxiv", "crossref", "semantic_scholar"},
+            sources={"arxiv", "crossref", "semantic_scholar"}, strict_doi=True,
         )
         return next(i.suggestion for i in issues if i.kind == "missing_doi")
 
@@ -240,7 +239,7 @@ async def test_consolidated_failures_and_recovery(mock_clients):
         return [i for i in issues if i.kind == "lookup_failed"]
 
     issue, = await failures()
-    assert issue.severity is Severity.info and "crossref, dblp" in issue.message
+    assert issue.severity is Severity.info and "crossref (ConnectError), dblp (ConnectError)" in issue.message
     assert not await failures()
 
 

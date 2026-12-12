@@ -9,7 +9,7 @@ import httpx
 from ..schemas import BibEntry, Citation, CitationIssue, PaperMetadata
 from ..texsource import load_paper
 from .citations import extract_citations, local_checks, used_keys
-from .clients import ArxivClient, CrossrefClient, DblpClient, DiskCache, SemanticScholarClient
+from .clients import ArxivClient, CrossrefClient, DblpClient, DiskCache, OpenAlexClient, SemanticScholarClient
 from .lookup import SOURCES, Clients, SourceState, lookup, similarity, submission
 from .parser import load_bibliography
 from .venues import normalize_venue
@@ -72,12 +72,13 @@ async def verify_bibliography(
     concurrency: int = 4,
     sources: Collection[str] = SOURCES,
     disabled_sources: set[str] | None = None,
+    strict_doi: bool = False,
 ) -> list[CitationIssue]:
     if unknown := set(sources) - SOURCES:
         raise ValueError(f"Unknown sources: {sorted(unknown)}")
     if not offline and clients is None:
-        return await _with_session(entries, citations, None, concurrency, sources, disabled_sources)
-    issues = local_checks(entries, citations)
+        return await _with_session(entries, citations, None, concurrency, sources, disabled_sources, strict_doi)
+    issues = local_checks(entries, citations, strict_doi=strict_doi)
     if offline or clients is None:
         return issues
     if concurrency < 1:
@@ -89,26 +90,15 @@ async def verify_bibliography(
     async def verify(entry: BibEntry) -> list[CitationIssue]:
         async with limit:
             result = await lookup(entry, clients, sources, state)
-        if entry.key in missing and (result.answered or result.failed):
+        if entry.key in missing and result.doi_record:
             issue = missing[entry.key]
-            if record := result.doi_record:
-                issue.severity = "warning"
-                issue.suggestion = issue.expected = record.doi
-                issue.source = record.source
-            else:
-                issue.severity = "info"
-                names = {
-                    "crossref": "Crossref", "dblp": "DBLP",
-                    "semantic_scholar": "S2", "arxiv": "arXiv",
-                }
-                queried = result.answered | result.failed
-                labels = "/".join(label for key, label in names.items() if key in queried)
-                issue.message = f"No DOI found for {entry.key} in {labels}"
+            issue.suggestion = issue.expected = result.doi_record.doi
+            issue.source = result.doi_record.source
 
         results = _compare(entry, result.match, result.identity) if result.identity else []
         if result.match:
             return results
-        errors = ", ".join(sorted(result.failed))
+        errors = ", ".join(f"{k} ({v})" for k, v in sorted(result.failed.items()))
         if result.answered:
             message = f"No match for {entry.key}"
             if errors:
@@ -117,7 +107,8 @@ async def verify_bibliography(
                 kind="unmatched_entry", severity="warning" if errors else "error",
                 key=entry.key, location=entry.location, message=message,
             ))
-        elif errors:
+        else:
+            errors = errors or "no applicable source selected"
             results.append(CitationIssue(
                 kind="lookup_failed", severity="info", key=entry.key,
                 location=entry.location, message=f"Lookup failed at {errors}",
@@ -143,6 +134,7 @@ async def _with_session(
     concurrency: int,
     sources: Collection[str],
     disabled_sources: set[str] | None,
+    strict_doi: bool,
 ) -> list[CitationIssue]:
     cache = DiskCache(cache_dir)
     async with httpx.AsyncClient(timeout=15) as session:
@@ -151,10 +143,11 @@ async def _with_session(
             ArxivClient(session, cache=cache),
             SemanticScholarClient(session, cache=cache),
             DblpClient(session, cache=cache),
+            OpenAlexClient(session, cache=cache),
         )
         return await verify_bibliography(
             entries, citations, offline=False, clients=clients, concurrency=concurrency,
-            sources=sources, disabled_sources=disabled_sources,
+            sources=sources, strict_doi=strict_doi, disabled_sources=disabled_sources,
         )
 
 
@@ -166,14 +159,15 @@ def run_bib_audit(
     clients: Clients | None = None,
     sources: Collection[str] = SOURCES,
     disabled_sources: set[str] | None = None,
+    strict_doi: bool = False,
 ) -> list[CitationIssue]:
     paper = load_paper(main_tex, paper_root)
     entries, citations = load_bibliography(paper), extract_citations(paper)
     if unknown := set(sources) - SOURCES:
         raise ValueError(f"Unknown sources: {sorted(unknown)}")
     if not offline and clients is None:
-        return asyncio.run(_with_session(entries, citations, cache_dir, 4, sources, disabled_sources))
+        return asyncio.run(_with_session(entries, citations, cache_dir, 4, sources, disabled_sources, strict_doi))
     return asyncio.run(
         verify_bibliography(entries, citations, offline=offline, clients=clients, sources=sources,
-                            disabled_sources=disabled_sources)
+                            strict_doi=strict_doi, disabled_sources=disabled_sources)
     )

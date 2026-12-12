@@ -15,11 +15,13 @@ runner = CliRunner()
 @pytest.mark.parametrize("fmt", ["markdown", "html", "sarif", "json"])
 def test_reports(command, fmt, sample_paper_dir):
     result = runner.invoke(app, [command, str(sample_paper_dir), "--offline", "--format", fmt])
-    assert result.exit_code == 1, result.output
+    assert result.exit_code == (0 if command == "tables" else 1), result.output
     assert "Warnings" in result.stderr and "\x1b" not in result.stdout
     body = result.stdout
     if fmt == "markdown":
         assert body.startswith("# preprint-lint audit")
+        if command in ("audit", "tables"):
+            assert "6 (4 matched, 2 mismatched)" in body
     elif fmt == "html":
         assert body.startswith("<!doctype html>") and "<style>" in body and "</html>" in body
     elif fmt == "sarif":
@@ -56,9 +58,16 @@ def test_warning_threshold(sample_paper_dir, tmp_path, threshold, code):
     assert result.exit_code == code, result.output
 
 
+def make_link(link, target):
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"Symlinks unavailable: {exc}")
+
+
 def test_output_safety(sample_paper_dir, tmp_path):
     link = tmp_path / "report.md"
-    link.symlink_to(tmp_path / "paper.tex")
+    make_link(link, tmp_path / "paper.tex")
     for path in [link, *(tmp_path / f"report.{ext}" for ext in ("TeX", "bib", "bbl", "sty", "cls"))]:
         result = runner.invoke(app, ["audit", str(sample_paper_dir), "--offline", "--output", str(path)])
         assert result.exit_code == 2
@@ -79,7 +88,17 @@ def test_log_options(sample_paper_dir):
 def test_existing_inputs(sample_paper_dir, tmp_path):
     for name in ("figures/plot.png", "logs/results.csv"):
         link = tmp_path / "out"
-        link.symlink_to(sample_paper_dir / name)
+        make_link(link, sample_paper_dir / name)
         result = runner.invoke(app, ["audit", str(sample_paper_dir), "--offline", "--output", str(link)])
         assert result.exit_code == 2
         link.unlink()
+
+
+@pytest.mark.parametrize("command", ["audit", "bib"])
+def test_strict_doi(command, sample_paper_dir):
+    result = runner.invoke(app, [command, str(sample_paper_dir), "--offline",
+                                 "--strict-doi", "--format", "json", "--fail-on", "never"])
+    assert result.exit_code == 0
+    issues = AuditReport.model_validate_json(result.stdout).citation_issues
+    missing = [i for i in issues if i.kind == "missing_doi"]
+    assert len(missing) == 8 and all(i.severity == "warning" for i in missing)

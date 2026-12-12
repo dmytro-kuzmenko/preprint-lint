@@ -1,9 +1,11 @@
 """Citation extraction and local consistency checks."""
 
+import re
 from collections.abc import Sequence
 
 from ..schemas import BibEntry, Citation, CitationIssue
 from ..texsource import PaperSource, iter_commands
+from .lookup import arxiv_id
 
 COMMANDS = frozenset(
     [
@@ -38,20 +40,8 @@ def used_keys(entries: Sequence[BibEntry], citations: Sequence[Citation]) -> set
     return {c.key for c in citations}
 
 
-def is_preprint(entry: BibEntry) -> bool:
-    fields = entry.fields
-    return (
-        entry.entry_type == "misc"
-        or "arxiv" in fields.get("journal", "").casefold()
-        or (
-            not (fields.get("journal") or fields.get("booktitle"))
-            and fields.get("archiveprefix", "").casefold() == "arxiv"
-        )
-    )
-
-
 def local_checks(
-    entries: Sequence[BibEntry], citations: Sequence[Citation]
+    entries: Sequence[BibEntry], citations: Sequence[Citation], *, strict_doi: bool = False
 ) -> list[CitationIssue]:
     used = used_keys(entries, citations)
     seen: set[str] = set()
@@ -80,15 +70,18 @@ def local_checks(
                     message=f"{key} is never cited",
                 )
             )
-        preprint = is_preprint(entry)
-        if not fields.get("doi", "").strip() and (
-            (preprint and not fields.get("eprint"))
-            or (not preprint and entry.entry_type in {"article", "inproceedings"})
-        ):
+        kind = entry.entry_type.casefold()
+        suppressed = (
+            kind not in {"article", "inproceedings", "incollection"}
+            or arxiv_id(entry)
+            or "arxiv" in fields.get("journal", "").casefold()
+            or re.search(r"\bmodel[ -]?card\b", entry.title, re.I)
+        )
+        if not fields.get("doi", "").strip() and (strict_doi or not suppressed):
             issues.append(
                 CitationIssue(
                     kind="missing_doi",
-                    severity="info" if preprint else "warning",
+                    severity="warning" if strict_doi or kind == "article" else "info",
                     key=key,
                     location=entry.location,
                     message=f"No DOI for {key}",

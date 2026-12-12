@@ -29,8 +29,11 @@ async def test_stdio(sample_paper_dir, tmp_path):
             assert not result.is_error, result.content
             data = result.structured_content
             assert data["summary"]["offline"]
-            assert data["summary"]["errors"] > 0
+            assert data["summary"]["warnings" if name == "audit_tables_vs_logs" else "errors"] > 0
             assert {i["kind"] for i in data["issues"]} >= kinds
+        strict = await client.call_tool("audit_bibtex", {**args, "strict_doi": True})
+        assert sum(i["kind"] == "missing_doi" and i["severity"] == "warning"
+                   for i in strict.structured_content["issues"]) == 8
         path = tmp_path / "report.json"
         result = await client.call_tool("generate_audit_report", {
             **args, "format": "json", "output_path": str(path),
@@ -41,7 +44,8 @@ async def test_stdio(sample_paper_dir, tmp_path):
         assert data["content"] == path.read_text()
         report = AuditReport.model_validate_json(data["content"])
         assert data["summary"] == report.summary.model_dump()
-        assert report.summary.offline and report.summary.errors == 5
+        assert report.summary.table_cells.checked == 6
+        assert report.summary.offline and report.summary.errors == 4
         bad = await client.call_tool("generate_audit_report", {
             **args, "output_path": str(tmp_path / "paper.bib"),
         })

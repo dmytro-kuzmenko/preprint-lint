@@ -16,7 +16,7 @@ from .bib.parser import discover_bibliographies
 from .refs.audit import run_ref_audit
 from .refs.overleaf import graphic_paths
 from .schemas import AuditReport, AuditSummary
-from .tables.audit import run_table_audit
+from .tables.audit import TableAuditResult, run_table_audit
 from .tables.logs import Paths, log_files
 from .tables.matcher import Aliases
 from .texsource import load_paper, strip_comments
@@ -74,7 +74,8 @@ def readonly_guard(root: str | Path) -> Iterator[None]:
 
 def run_full_audit(
     paper_root: str | Path, main_tex: str | Path, *, logs: Paths | None = None,
-    offline: bool = False, cache_dir: Path | None = None, clients: verifier.Clients | None = None,
+    strict_doi: bool = False, offline: bool = False, cache_dir: Path | None = None,
+    clients: verifier.Clients | None = None,
     sources: Collection[str] = verifier.SOURCES, rounding_tolerance: float = 1.0,
     aliases: Aliases | None = None, checks: Collection[str] = CHECKS,
     generated_at: datetime | None = None, disabled_sources: set[str] | None = None,
@@ -94,12 +95,12 @@ def run_full_audit(
     def relative(path: str | Path) -> str:
         return Path(os.path.relpath(path, root)).as_posix()
 
-    citations, tables, refs = [], [], []
+    citations, tables, refs = [], TableAuditResult(), []
     if "bib" in checks:
         files.update(relative(p) for p in discover_bibliographies(paper) if p.is_file())
         citations = verifier.run_bib_audit(
             root, main, offline, cache_dir=cache_dir, clients=clients,
-            sources=sources, disabled_sources=disabled_sources,
+            strict_doi=strict_doi, sources=sources, disabled_sources=disabled_sources,
         )
     if "tables" in checks:
         paths = list(log_files(root / "logs" if logs is None else logs))
@@ -108,11 +109,13 @@ def run_full_audit(
                                  aliases=aliases, relative_sources=True)
     if "refs" in checks:
         refs = run_ref_audit(root, main)
+    summary = AuditSummary.from_issues(citations, tables, refs, files_scanned=sorted(files),
+                                       offline=offline)
+    summary.table_cells = tables.summary
     return AuditReport(
         paper_root=".", main_file=relative(main), generated_at=generated_at or datetime.now(UTC),
-        citation_issues=citations, table_mismatches=tables, ref_issues=refs,
-        summary=AuditSummary.from_issues(citations, tables, refs, files_scanned=sorted(files),
-                                         offline=offline),
+        citation_issues=citations, table_matches=tables.matches, table_mismatches=tables, ref_issues=refs,
+        summary=summary,
     )
 
 

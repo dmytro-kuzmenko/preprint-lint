@@ -1,6 +1,6 @@
 [project]
 name = "preprint-lint"
-version = "0.1.0"
+version = "0.1.1"
 description = "Claim-to-code auditor for ML and robotics papers"
 readme = "README.md"
 license = "MIT"

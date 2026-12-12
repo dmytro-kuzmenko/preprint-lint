@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Any
 
 EXTENSIONS = {".csv", ".tsv", ".json", ".jsonl", ".md", ".log", ".txt"}
-IDENTITY = ("method", "run", "model", "name")
-CONTEXT = {"split", "task", "dataset"}
+IDENTITY = ("model", "method", "run", "name")
+CONTEXT = {"set", "split", "task", "dataset"}
 Paths = str | Path | Iterable[str | Path]
 
 
@@ -22,6 +22,7 @@ class LogRecord:
     key: str
     value: float
     context: dict[str, str]
+    is_percent: bool = False
 
 
 def _number(value: object) -> float | None:
@@ -44,6 +45,8 @@ def _row(source: str, data: dict[str, Any], prefix: str = "",
     metrics = {}
     for key, value in data.items():
         name = key.lower()
+        if name in IDENTITY and str(value) != run:
+            ctx[name] = str(value)
         if name in IDENTITY or isinstance(value, (dict, list)) or value is None:
             continue
         if metric and name in ("metric", "key", "tag", "step"):
@@ -55,9 +58,9 @@ def _row(source: str, data: dict[str, Any], prefix: str = "",
             label = str(metric) if metric and name == "value" else key
             if metric and name == "std":
                 label = f"{metric}_std"
-            metrics[label] = number
-    for key, number in metrics.items():
-        yield LogRecord(source, run, prefix + key, number, ctx)
+            metrics[label] = (number, str(value).strip().endswith("%"))
+    for key, (number, percent) in metrics.items():
+        yield LogRecord(source, run, prefix + key, number, ctx, percent)
     for key, value in data.items():
         if isinstance(value, (dict, list)):
             yield from _json(source, value, prefix + key + ".", run, ctx)
@@ -101,7 +104,7 @@ def _json(source: str, data: Any, prefix: str = "", run: str | None = None,
 
 
 def _read(path: Path) -> Iterator[LogRecord]:
-    source = str(path)
+    source = path.as_posix()
     text = path.read_text(encoding="utf-8-sig").strip()
     if not text:
         return
@@ -119,14 +122,27 @@ def _read(path: Path) -> Iterator[LogRecord]:
             return
     if any("|" in line and re.fullmatch(r"[|:\s-]+", line) for line in lines):
         headers = []
+        headings: dict[int, str] = {}
         for i, line in enumerate(lines):
-            if "|" not in line:
+            if title := re.match(r"\s*(#+)\s*(.*)", line):
+                level = len(title[1])
+                headings = {n: text for n, text in headings.items() if n < level}
+                headings[level] = title[2].strip("# ")
+                headers = []
+            elif "|" not in line:
                 headers = []
             elif i and re.fullmatch(r"[|:\s-]+", line):
                 headers = [x.strip() for x in lines[i-1].strip().strip("|").split("|")]
             elif headers:
                 values = [x.strip() for x in line.strip().strip("|").split("|")]
-                yield from _row(source, dict(zip(headers, values)))
+                values = [re.sub(r"\s*\[[^]]+\].*$", "", v.strip("*\x60 ")) for v in values]
+                heading = " / ".join(reversed(headings.values()))
+                context = {"heading": heading} if heading else {}
+                data = dict(zip(headers, values))
+                if headers[0].lower() not in {*IDENTITY, *CONTEXT}:
+                    data.pop(headers[0])
+                    data = {"model": values[0], **data}
+                yield from _row(source, data, context=context)
         return
     if ("\t" in lines[0] or "," in lines[0]) and not re.search(r"=|:\s+", lines[0]):
         delimiter = "\t" if "\t" in lines[0] else ","

@@ -11,12 +11,13 @@ from pydantic import BaseModel
 from .audit import Format, resolve_paper, run_full_audit, write_report
 from .bib.verifier import SOURCES
 from .report import render
-from .schemas import AuditReport, AuditSummary, CitationIssue, RefIssue, TableMismatch
+from .schemas import AuditReport, AuditSummary, CitationIssue, RefIssue, TableMatch, TableMismatch
 
 server = MCPServer("preprint-lint")
 
 
 class Findings(BaseModel):
+    table_matches: list[TableMatch]
     issues: list[CitationIssue | TableMismatch | RefIssue]
     summary: AuditSummary
 
@@ -29,16 +30,16 @@ class RenderedReport(BaseModel):
 
 
 def _findings(report: AuditReport) -> Findings:
-    return Findings(issues=report.all_issues(), summary=report.summary)
+    return Findings(table_matches=report.table_matches, issues=report.all_issues(), summary=report.summary)
 
 
 @server.tool()
 async def audit_bibtex(paper_path: str, main_tex: str | None = None, offline: bool = True,
-                       sources: list[str] | None = None) -> Findings:
+                       sources: list[str] | None = None, strict_doi: bool = False) -> Findings:
     """Check citations and BibTeX entries, optionally querying metadata services."""
     def run() -> Findings:
         root, main = resolve_paper(paper_path, main_tex)
-        return _findings(run_full_audit(root, main, offline=offline, checks=("bib",),
+        return _findings(run_full_audit(root, main, strict_doi=strict_doi, offline=offline, checks=("bib",),
                                         sources=SOURCES if sources is None else sources))
     return await run_sync(run)
 
@@ -68,11 +69,12 @@ async def audit_latex_refs(paper_path: str, main_tex: str | None = None) -> Find
 async def generate_audit_report(
     paper_path: str, main_tex: str | None = None, format: Format = "markdown",
     offline: bool = True, log_paths: list[str] | None = None, output_path: str | None = None,
+    strict_doi: bool = False,
 ) -> RenderedReport:
     """Render a full report and optionally save it to an explicit path."""
     def run() -> RenderedReport:
         root, main = resolve_paper(paper_path, main_tex)
-        report = run_full_audit(root, main, offline=offline, logs=log_paths)
+        report = run_full_audit(root, main, strict_doi=strict_doi, offline=offline, logs=log_paths)
         content = render(report, format)
         if output_path is not None:
             write_report(Path(output_path), content, report, root)
