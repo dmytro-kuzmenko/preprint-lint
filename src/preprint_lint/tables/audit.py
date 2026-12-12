@@ -1,0 +1,29 @@
+"""Run the read-only numeric audit."""
+from pathlib import Path
+
+from ..schemas import TableMismatch
+from ..texsource import load_paper
+from .bold import check_bold
+from .latex_tables import extract_tables
+from .logs import Paths, load_logs
+from .matcher import Aliases, match_table
+from .prose import check_prose
+
+
+def run_table_audit(paper_root: str | Path, main_tex: str | Path, log_paths: Paths | None = None,
+                    *, rounding_tolerance: float = 1.0,
+                    aliases: Aliases | None = None) -> list[TableMismatch]:
+    """Audit tables and prose using local logs, defaulting to the paper's logs directory."""
+    root = Path(paper_root)
+    main = Path(main_tex)
+    if not main.is_absolute() and main.is_relative_to(root):
+        main = main.relative_to(root)
+    paper = load_paper(main, root)
+    tables = extract_tables(paper)
+    logs = load_logs(root / "logs" if log_paths is None else log_paths)
+    issues = []
+    for table in tables:
+        issues.extend(match_table(table, logs, rounding_tolerance, aliases))
+        issues.extend(check_bold(table, consolidate=True))
+    issues.extend(check_prose(paper, tables, logs, aliases))
+    return issues
